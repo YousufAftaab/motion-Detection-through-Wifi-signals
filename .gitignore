@@ -1,0 +1,34 @@
+# Upstream Espressif repository (kept separate and unmodified)
+upstream/
+
+# Python virtual environment and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ESP-IDF build artifacts, downloaded managed components, and local sdkconfig (contains Wi-Fi credentials)
+firmware/build/
+firmware/managed_components/
+firmware/dependencies.lock
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/sdkconfig.local
+
+# Credentials and environment secrets
+.env
+*.env
+*credentials*
+*secret*
+
+# Private CSI recordings and exported data
+recordings/*
+!recordings/.gitkeep
+*.csv
+*.jsonl
+
+# Logs and temporary files
+*.log
+*.tmp
+.DS_Store

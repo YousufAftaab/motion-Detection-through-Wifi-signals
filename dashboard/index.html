@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOSTRADAR — Live Wi-Fi CSI Monitor</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="brandDot"></div>
+      <div>
+        <h1>GHOSTRADAR</h1>
+        <p class="subtitle">Real-Time ESP32 Wi-Fi CSI Monitor · Localhost Only</p>
+      </div>
+    </div>
+
+    <div class="topbar-status">
+      <span class="pill" id="serialPill">Serial: Connecting…</span>
+      <span class="pill" id="wsPill">WS: Connecting…</span>
+      <button class="btn btn-secondary" id="pauseBtn" type="button">Pause Graphs</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="banner">
+      <strong>Experimental Notice:</strong> Single-link ESP32 + router CSI sensing detects general wireless disturbances (motion, doors, fans, pets) — it does <em>not</em> confirm human identity or position. Localization: <span class="badge-mono">LOCATION UNKNOWN</span>. Unavailable metrics show <code>—</code>.
+    </section>
+
+    <section class="metrics-grid">
+      <article class="card">
+        <div class="card-label">ESP32 Serial Link</div>
+        <div class="card-value" id="connState">—</div>
+        <div class="card-meta" id="connMeta">Port /dev/ttyUSB0 @ 921600</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">Wi-Fi RSSI / Noise Floor</div>
+        <div class="card-value" id="rssiValue">—</div>
+        <div class="card-meta" id="radioMeta">Channel — · BW —</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">CSI Packet Rate</div>
+        <div class="card-value" id="rateValue">—</div>
+        <div class="card-meta" id="packetMeta">Valid 0 · Dropped 0 · Malformed 0</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">Motion State (Experimental)</div>
+        <div class="card-value" id="motionState">—</div>
+        <div class="card-meta" id="motionMeta">Intensity — · LOCATION UNKNOWN</div>
+      </article>
+    </section>
+
+    <section class="charts-grid">
+      <article class="card chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Live Subcarrier Amplitude Spectrum</h2>
+            <p class="card-meta" id="subcarrierMeta">Genuine LLTF subcarrier magnitudes (first-word invalid bins masked)</p>
+          </div>
+          <span class="badge-mono" id="meanAmpBadge">Mean: —</span>
+        </div>
+        <canvas id="subcarrierCanvas" height="220"></canvas>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Experimental Motion Intensity (Rolling Variance)</h2>
+            <p class="card-meta">Real-time normalized subcarrier fluctuation vs. calibrated thresholds</p>
+          </div>
+          <span class="badge-mono" id="thresholdBadge">Uncalibrated</span>
+        </div>
+        <canvas id="intensityCanvas" height="220"></canvas>
+      </article>
+
+      <article class="card chart-card chart-wide">
+        <div class="card-header">
+          <div>
+            <h2>RSSI (dBm) &amp; Packet Rate (Hz)</h2>
+            <p class="card-meta">Last ~30 seconds of genuine serial telemetry</p>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch swatch-blue"></i> RSSI (dBm)</span>
+            <span class="legend-item"><i class="swatch swatch-green"></i> Packet Rate (Hz)</span>
+          </div>
+        </div>
+        <canvas id="linkCanvas" height="190"></canvas>
+      </article>
+    </section>
+
+    <section class="controls-grid">
+      <article class="card">
+        <div class="card-header">
+          <h2>Baseline Calibration</h2>
+          <span class="pill" id="calBadge">Uncalibrated</span>
+        </div>
+        <p class="card-meta">Run in a still/empty room so GhostRadar can measure environmental noise and adaptive thresholds.</p>
+
+        <div class="control-row">
+          <label for="calDuration">Duration (s)</label>
+          <input id="calDuration" type="number" min="5" max="60" value="12" />
+          <button class="btn btn-primary" id="calStartBtn" type="button">Start Baseline Calibration</button>
+          <button class="btn btn-secondary" id="calResetBtn" type="button">Reset</button>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-bar" id="calProgressBar"></div>
+        </div>
+        <div class="stats-list" id="calDetails">No baseline calibration saved.</div>
+
+        <div class="control-row sensitivity-row">
+          <label for="sensitivitySlider">Sensitivity (<span id="sensitivityVal">1.0</span>x)</label>
+          <input id="sensitivitySlider" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2>Movement &amp; Baseline Recording</h2>
+          <span class="pill" id="recBadge">Idle</span>
+        </div>
+        <p class="card-meta">Saved locally to <code>~/GhostRadar/recordings/</code> (JSONL, gitignored). Disabled by default.</p>
+
+        <div class="control-row">
+          <label for="recPreset">Label</label>
+          <select id="recPreset">
+            <option value="empty_baseline">empty_baseline</option>
+            <option value="controlled_movement" selected>controlled_movement</option>
+            <option value="walking">walking</option>
+            <option value="custom">custom…</option>
+          </select>
+          <input id="recCustomLabel" type="text" placeholder="custom_label" class="hidden" maxlength="40" />
+          <button class="btn btn-primary" id="recStartBtn" type="button">Start Recording</button>
+          <button class="btn btn-danger" id="recStopBtn" type="button" disabled>Stop</button>
+        </div>
+
+        <div class="stats-list" id="recActiveMeta">No active recording.</div>
+        <div class="recordings-list" id="recordingsList"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Recent Experimental State Transitions</h2>
+        <span class="card-meta">Derived strictly from live ESP32 packets</span>
+      </div>
+      <div id="eventsList" class="events-list">Waiting for calibrated measurements…</div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

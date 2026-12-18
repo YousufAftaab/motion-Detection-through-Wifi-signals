@@ -1,0 +1,1 @@
+"""GhostRadar backend package."""
