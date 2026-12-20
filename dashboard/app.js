@@ -16,6 +16,7 @@
     thresholdBadge: document.getElementById("thresholdBadge"),
     calBadge: document.getElementById("calBadge"),
     calDuration: document.getElementById("calDuration"),
+    calCountdown: document.getElementById("calCountdown"),
     calStartBtn: document.getElementById("calStartBtn"),
     calResetBtn: document.getElementById("calResetBtn"),
     calProgressBar: document.getElementById("calProgressBar"),
@@ -25,6 +26,8 @@
     recBadge: document.getElementById("recBadge"),
     recPreset: document.getElementById("recPreset"),
     recCustomLabel: document.getElementById("recCustomLabel"),
+    recCountdown: document.getElementById("recCountdown"),
+    recDuration: document.getElementById("recDuration"),
     recStartBtn: document.getElementById("recStartBtn"),
     recStopBtn: document.getElementById("recStopBtn"),
     recActiveMeta: document.getElementById("recActiveMeta"),
@@ -38,6 +41,8 @@
   let paused = false;
   let lastSnapshot = null;
   let ws = null;
+  let timeseriesBuf = [];
+  let activeSessionId = null;
 
   function setPill(el, text, kind) {
     el.textContent = text;
@@ -246,6 +251,19 @@
 
   function render(snap) {
     lastSnapshot = snap;
+    if (snap.session_id !== undefined && snap.session_id !== activeSessionId) {
+      activeSessionId = snap.session_id;
+      timeseriesBuf = [];
+    }
+    if (Array.isArray(snap.timeseries)) {
+      timeseriesBuf = snap.timeseries.slice(-300);
+    } else if (Array.isArray(snap.timeseries_append) && snap.timeseries_append.length) {
+      timeseriesBuf.push(...snap.timeseries_append);
+      if (timeseriesBuf.length > 300) {
+        timeseriesBuf = timeseriesBuf.slice(-300);
+      }
+    }
+
     const conn = snap.connection || {};
     const cnt = snap.counters || {};
     const radio = snap.radio || {};
@@ -282,7 +300,9 @@
       motion.state === "Motion detected" ? "#EF4444" :
       motion.state === "Possible motion" ? "#FBBF24" :
       motion.state === "Calm environment" ? "#4ADE80" : "#E2E8F0";
-    els.motionMeta.textContent = `Intensity ${motion.intensity !== null ? motion.intensity : "—"} · LOCATION UNKNOWN`;
+    const qualStr = motion.signal_quality !== null && motion.signal_quality !== undefined ? ` · Quality ${(motion.signal_quality * 100).toFixed(0)}%` : "";
+    const reasonStr = motion.uncertain_reason ? ` · ${motion.uncertain_reason}` : "";
+    els.motionMeta.textContent = `Score ${motion.intensity !== null ? motion.intensity : "—"}${qualStr}${reasonStr} · LOCATION UNKNOWN`;
 
     els.meanAmpBadge.textContent = `Mean: ${radio.mean_amplitude !== null ? radio.mean_amplitude : "—"}`;
     els.thresholdBadge.textContent = motion.effective_motion_threshold
@@ -291,29 +311,40 @@
 
     // Calibration UI
     els.calProgressBar.style.width = `${cal.active ? cal.progress_pct : (cal.calibrated ? 100 : 0)}%`;
-    if (cal.active) {
+    if (cal.active && cal.phase === "countdown") {
+      setPill(els.calBadge, `Starting in ${cal.countdown_remaining_s}s`, "warn");
+      els.calDetails.textContent = `Move clear of the room — baseline calibration begins in ${cal.countdown_remaining_s}s…`;
+    } else if (cal.active) {
       setPill(els.calBadge, `Calibrating ${cal.progress_pct}%`, "warn");
       els.calDetails.textContent = `Collecting baseline frames (${cal.sample_count} samples)… keep room empty/still.`;
     } else if (cal.calibrated) {
-      setPill(els.calBadge, cal.unstable_warning ? "Calibrated (Warning)" : "Calibrated", cal.unstable_warning ? "warn" : "ok");
+      const warnMsg = cal.incompatible_reason || cal.last_error || cal.unstable_warning;
+      setPill(els.calBadge, warnMsg ? "Calibrated (Notice)" : "Calibrated", warnMsg ? "warn" : "ok");
       els.calDetails.textContent =
         `Samples: ${cal.sample_count} · Noise median: ${cal.noise_floor_std} · MAD: ${cal.noise_floor_mad}` +
-        (cal.unstable_warning ? ` · ⚠ ${cal.unstable_warning}` : "");
+        (warnMsg ? ` · ⚠ ${warnMsg}` : "");
     } else {
-      setPill(els.calBadge, "Uncalibrated", "");
-      els.calDetails.textContent = cal.unstable_warning || "No baseline calibration saved.";
+      setPill(els.calBadge, cal.last_attempt_status === "failed" ? "Calibration Failed" : "Uncalibrated", cal.last_attempt_status === "failed" ? "err" : "");
+      els.calDetails.textContent = cal.last_error || cal.unstable_warning || "No baseline calibration saved.";
     }
     els.calStartBtn.disabled = Boolean(cal.active);
 
     // Recording UI
-    if (rec.active) {
+    if (rec.active && rec.phase === "countdown") {
+      setPill(els.recBadge, `Starting in ${rec.countdown_remaining_s}s`, "warn");
+      els.recActiveMeta.textContent = `Prepare position for "${rec.label}" — recording starts in ${rec.countdown_remaining_s}s…`;
+      els.recStartBtn.disabled = true;
+      els.recStopBtn.disabled = false;
+    } else if (rec.active) {
       setPill(els.recBadge, `Recording (${rec.elapsed_s}s)`, "err");
-      els.recActiveMeta.textContent = `Writing ${rec.filename} · ${rec.frame_count} genuine CSI frames`;
+      els.recActiveMeta.textContent = `Writing ${rec.filename} · ${rec.frame_count} frames (overflow drops: ${rec.overflow_dropped_frames || 0})`;
       els.recStartBtn.disabled = true;
       els.recStopBtn.disabled = false;
     } else {
       setPill(els.recBadge, "Idle", "");
-      els.recActiveMeta.textContent = "Recording stopped (disabled by default).";
+      els.recActiveMeta.textContent = rec.last_stop_reason
+        ? `Recording stopped (${rec.last_stop_reason}).`
+        : "Recording stopped (disabled by default).";
       els.recStartBtn.disabled = false;
       els.recStopBtn.disabled = true;
     }
@@ -325,15 +356,15 @@
       els.eventsList.innerHTML = events
         .slice(0, 12)
         .map(
-          (ev) => `<div class="list-row"><span>${formatTime(ev.timestamp)} — <strong>${ev.state}</strong></span><span class="badge-mono">intensity ${ev.intensity ?? "—"}</span></div>`
+          (ev) => `<div class="list-row"><span>${formatTime(ev.timestamp)} — <strong>${ev.state}</strong>${ev.reason ? ` (${ev.reason})` : ""}</span><span class="badge-mono">score ${ev.intensity ?? "—"}</span></div>`
         )
         .join("");
     }
 
     if (!paused) {
       drawSubcarriers(snap.subcarriers);
-      drawIntensity(snap.timeseries, motion);
-      drawLinkSeries(snap.timeseries);
+      drawIntensity(timeseriesBuf, motion);
+      drawLinkSeries(timeseriesBuf);
     }
   }
 
@@ -362,12 +393,17 @@
   });
 
   els.calStartBtn.addEventListener("click", async () => {
-    const dur = Number(els.calDuration.value) || 12;
-    await fetch("/api/calibration/start", {
+    const dur = Number(els.calDuration.value) || 30;
+    const countdown = Number(els.calCountdown.value);
+    const res = await fetch("/api/calibration/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ duration_s: dur }),
+      body: JSON.stringify({ duration_s: dur, countdown_s: Number.isFinite(countdown) ? countdown : 5 }),
     });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      els.calDetails.textContent = err.detail || "Unable to start calibration.";
+    }
   });
 
   els.calResetBtn.addEventListener("click", async () => {
@@ -392,11 +428,21 @@
     const label = els.recPreset.value === "custom"
       ? (els.recCustomLabel.value.trim() || "custom")
       : els.recPreset.value;
-    await fetch("/api/recordings/start", {
+    const countdown = Number(els.recCountdown.value);
+    const duration = Number(els.recDuration.value) || 30;
+    const res = await fetch("/api/recordings/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ label }),
+      body: JSON.stringify({
+        label,
+        countdown_s: Number.isFinite(countdown) ? countdown : 5,
+        duration_s: duration,
+      }),
     });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      els.recActiveMeta.textContent = err.detail || "Unable to start recording.";
+    }
   });
 
   els.recStopBtn.addEventListener("click", async () => {

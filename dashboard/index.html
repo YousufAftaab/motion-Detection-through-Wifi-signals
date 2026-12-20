@@ -102,7 +102,9 @@
 
         <div class="control-row">
           <label for="calDuration">Duration (s)</label>
-          <input id="calDuration" type="number" min="5" max="60" value="12" />
+          <input id="calDuration" type="number" min="5" max="120" value="30" />
+          <label for="calCountdown">Countdown (s)</label>
+          <input id="calCountdown" type="number" min="0" max="30" value="5" />
           <button class="btn btn-primary" id="calStartBtn" type="button">Start Baseline Calibration</button>
           <button class="btn btn-secondary" id="calResetBtn" type="button">Reset</button>
         </div>
@@ -126,14 +128,22 @@
         <p class="card-meta">Saved locally to <code>~/GhostRadar/recordings/</code> (JSONL, gitignored). Disabled by default.</p>
 
         <div class="control-row">
-          <label for="recPreset">Label</label>
+          <label for="recPreset">Preset</label>
           <select id="recPreset">
-            <option value="empty_baseline">empty_baseline</option>
-            <option value="controlled_movement" selected>controlled_movement</option>
-            <option value="walking">walking</option>
+            <option value="empty_room">empty_room</option>
+            <option value="stationary_person">stationary_person</option>
+            <option value="controlled_walking" selected>controlled_walking</option>
+            <option value="hand_movement">hand_movement</option>
+            <option value="door_opening">door_opening</option>
+            <option value="fan_running">fan_running</option>
+            <option value="movement_adjacent_room">movement_adjacent_room</option>
             <option value="custom">custom…</option>
           </select>
           <input id="recCustomLabel" type="text" placeholder="custom_label" class="hidden" maxlength="40" />
+          <label for="recCountdown">Countdown (s)</label>
+          <input id="recCountdown" type="number" min="0" max="30" value="5" />
+          <label for="recDuration">Max (s)</label>
+          <input id="recDuration" type="number" min="5" max="300" value="30" />
           <button class="btn btn-primary" id="recStartBtn" type="button">Start Recording</button>
           <button class="btn btn-danger" id="recStopBtn" type="button" disabled>Stop</button>
         </div>
