@@ -1,0 +1,17 @@
+GhostRadar
+Copyright 2026 GhostRadar contributors
+
+This product includes software derived from Espressif Systems' esp-csi project:
+  https://github.com/espressif/esp-csi
+  Path: examples/get-started/csi_recv_router
+  Pinned upstream commit: 8633d67152db2808f141cc1595970aa9cf406045
+  License: Apache License 2.0 (see firmware/UPSTREAM_LICENSE)
+
+The baseline firmware under firmware/main/app_main.c originates from
+espressif/esp-csi (SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD,
+SPDX-License-Identifier: Apache-2.0; example boilerplate also states Public Domain /
+CC0-1.0 at the user's option).
+
+ESP-IDF managed components downloaded during firmware builds:
+  - espressif/esp_csi_gain_ctrl (Apache-2.0)
+  - espressif/cmake_utilities (Apache-2.0)

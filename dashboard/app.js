@@ -234,19 +234,29 @@
 
   function renderRecordings(rec) {
     const files = rec?.files || [];
+    els.recordingsList.replaceChildren();
     if (!files.length) {
-      els.recordingsList.innerHTML = '<div class="card-meta">No saved recordings yet.</div>';
+      const empty = document.createElement("div");
+      empty.className = "card-meta";
+      empty.textContent = "No saved recordings yet.";
+      els.recordingsList.append(empty);
       return;
     }
-    els.recordingsList.innerHTML = files
-      .map(
-        (f) => `
-      <div class="list-row">
-        <span><code>${f.name}</code> (${(f.size_bytes / 1024).toFixed(1)} KB)</span>
-        <button class="btn btn-danger" data-delete-rec="${f.name}" type="button">Delete</button>
-      </div>`
-      )
-      .join("");
+    for (const f of files) {
+      const row = document.createElement("div");
+      row.className = "list-row";
+      const label = document.createElement("span");
+      const code = document.createElement("code");
+      code.textContent = f.name;
+      label.append(code, document.createTextNode(` (${(f.size_bytes / 1024).toFixed(1)} KB)`));
+      const btn = document.createElement("button");
+      btn.className = "btn btn-danger";
+      btn.type = "button";
+      btn.setAttribute("data-delete-rec", f.name);
+      btn.textContent = "Delete";
+      row.append(label, btn);
+      els.recordingsList.append(row);
+    }
   }
 
   function render(snap) {
@@ -353,12 +363,24 @@
     // Events
     const events = motion.events || [];
     if (events.length) {
-      els.eventsList.innerHTML = events
-        .slice(0, 12)
-        .map(
-          (ev) => `<div class="list-row"><span>${formatTime(ev.timestamp)} — <strong>${ev.state}</strong>${ev.reason ? ` (${ev.reason})` : ""}</span><span class="badge-mono">score ${ev.intensity ?? "—"}</span></div>`
-        )
-        .join("");
+      els.eventsList.replaceChildren();
+      for (const ev of events.slice(0, 12)) {
+        const row = document.createElement("div");
+        row.className = "list-row";
+        const msg = document.createElement("span");
+        const stateEl = document.createElement("strong");
+        stateEl.textContent = ev.state;
+        msg.append(
+          document.createTextNode(`${formatTime(ev.timestamp)} — `),
+          stateEl,
+          document.createTextNode(ev.reason ? ` (${ev.reason})` : "")
+        );
+        const badge = document.createElement("span");
+        badge.className = "badge-mono";
+        badge.textContent = `score ${ev.intensity ?? "—"}`;
+        row.append(msg, badge);
+        els.eventsList.append(row);
+      }
     }
 
     if (!paused) {

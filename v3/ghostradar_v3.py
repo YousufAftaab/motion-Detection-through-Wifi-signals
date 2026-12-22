@@ -2,9 +2,9 @@
 """GhostRadar V3 | private, in-memory Wi-Fi CSI motion lab.
 
 Run with the GhostRadar Python interpreter (NumPy required):
-    ~/GhostRadar/.venv/bin/python ghostradar_v3.py
-    ~/GhostRadar/.venv/bin/python ghostradar_v3.py --self-test
-    ~/GhostRadar/.venv/bin/python ghostradar_v3.py --serial /dev/ttyUSB0
+    .venv/bin/python v3/ghostradar_v3.py
+    .venv/bin/python v3/ghostradar_v3.py --self-test
+    .venv/bin/python v3/ghostradar_v3.py --serial /dev/ttyUSB0
 
 Default: read-only snapshots from V2 on 127.0.0.1:8000. Direct mode:
 stop V2 first, then read the classic ESP32's 128-byte CSV feed on Linux.
